@@ -1,0 +1,59 @@
+{
+        "lora": {
+        "model_name": "meta-llama/Llama-3.2-1B",
+        "num_labels": 3,
+        "label_to_word": {
+            "0": "deny",
+            "1": "neutral",
+            "2": "agree"
+        },
+        "batch_size": 4,
+        "learning_rate": 2e-5,
+        "num_epochs": 5,
+        "max_length": 512,
+        "prompt_template": "sentence1: {sentence1} sentence2: {sentence2}. The relationship between these two sentences is:"
+    },
+    "pet": {
+        "model_name": "albert-base-v2",
+        "num_labels": 3,
+        "label_to_word": {
+            "0": "deny",
+            "1": "neutral",
+            "2": "agree"
+        },
+        "batch_size": 16,
+        "learning_rate": 2e-5,
+        "num_epochs": 5,
+        "max_length": 512,
+        "prompt_template": "sentence1: {sentence1} sentence2: {sentence2}. What is the relationship between these two sentences? {mask_token}"
+    },
+    "mlp": {
+        "sbert_hidden_size": 384,
+        "hidden_dim": 256,
+        "num_classes": 3,
+        "batch_size": 64,
+        "learning_rate": 1e-4,
+        "num_epochs": 30
+    },
+    "bert": {
+        "model_name": "bert-base-uncased",
+        "num_labels": 3,
+        "batch_size": 16,
+        "learning_rate": 2e-5,
+        "num_epochs": 5,
+        "max_length": 512
+    },
+    "siamese": {
+        "model_name": "bert-base-uncased",
+        "num_labels": 3,
+        "combine_method": "concat_abs_diff",
+        "pooling_strategy": "cls",
+        "batch_size": 16,
+        "max_length": 512,
+        "learning_rate": 2e-5,
+        "weight_decay": 0.01,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "num_epochs": 5
+    }
+}

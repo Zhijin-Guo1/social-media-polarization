@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
+
+# Data
+*.csv
+*.pkl
+*.pt
+
+# Models
+models/pretrained_adapters/*
+!models/pretrained_adapters/.gitkeep
+
+# Outputs
+outputs/
+*.png
+*.pdf
