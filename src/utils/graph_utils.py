@@ -328,7 +328,7 @@ def compute_frustration_index(
     edge_attr,
     num_nodes,
     seed: int = 12,
-    n_restarts: int = 3,
+    n_restarts: int = 100,
     max_iters: int = 1500,
     init: str = "all_plus"  # "random" (default) or "all_plus"
 ):
@@ -1283,7 +1283,39 @@ def get_largest_component_signed_laplacian_partition(edge_index, edge_attr, num_
     # alpha = 0.8  # SPONGE parameter
     # tau_minus = alpha * tau_plus * R
 
-    tau_plus = tau_minus = 1
+    # Follow the SPONGE formulation: tau_plus controls the relative importance of
+    # the positive Laplacian on the right-hand side, while tau_minus down-weights
+    # the negative Laplacian on the left.  Setting both to 1 (as the previous
+    # placeholder implementation did) effectively ignores the volume imbalance
+    # between positive and negative edges and can produce extremely large
+    # generalized eigenvalues whenever one side is sparse.  We reinstate the
+    # volume-aware scaling suggested in the paper and the original code comments.
+
+    vol_plus_val = float(vol_plus.item())
+    vol_minus_val = float(vol_minus.item())
+
+    if vol_plus_val <= epsilon and vol_minus_val <= epsilon:
+        tau_plus = tau_minus = 1.0
+    else:
+        tau_plus = vol_minus_val / (vol_plus_val + epsilon)
+
+        # Estimate R as proposed in SPONGE: depends on half the component size
+        # and an eta parameter controlling the expected signed imbalance.
+        eta_est = 0.5
+        n_effective = float(component_size)
+        denom = (n_effective / 2.0) - eta_est
+        if n_effective <= 2.0 or abs(denom) < epsilon:
+            R = 1.0
+        else:
+            R = ((n_effective / 2.0) - 1.0 + eta_est) / denom
+
+        alpha = 0.8  # continuation parameter from the paper (their default)
+        tau_minus = alpha * tau_plus * R
+
+        if not np.isfinite(tau_minus):
+            tau_minus = 1.0
+        if not np.isfinite(tau_plus):
+            tau_plus = 1.0
 
     left_matrix = L_plus + tau_minus * D_minus
     right_matrix = L_minus + tau_plus * D_plus
@@ -1325,7 +1357,7 @@ def get_largest_component_signed_laplacian_partition(edge_index, edge_attr, num_
         'lcc_max_eig': eigenvalues.max().item(),
         'lcc_small_eig_count': torch.sum(eigenvalues < epsilon).item()
     }
-    print(f"LCC Eigenvalues - min: {meta_info['lcc_min_eig']}, max: {meta_info['lcc_max_eig']}")
+    print(f"LCC Eigenvalues for SPONGE - min: {meta_info['lcc_min_eig']}, max: {meta_info['lcc_max_eig']}")
     print(f"LCC Number of small eigenvalues (<{epsilon}): {meta_info['lcc_small_eig_count']}")
 
     pos_count = torch.sum(full_graph_partition == 1).item()
@@ -1912,6 +1944,5 @@ def compare_partitions(edge_index, num_nodes, partitions, names, draw=True, save
         plt.close(fig) # Add this to free memory after saving/showing
 
     return metrics
-
 
 

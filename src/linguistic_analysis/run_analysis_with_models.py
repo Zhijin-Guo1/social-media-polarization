@@ -37,14 +37,24 @@ for path in (PROJECT_ROOT, SRC_ROOT):
         sys.path.insert(0, path)
 
 from graph_construction.dataloader import BrexitTemporalDataLoader
-from scalar_claims import (
-    scalar_lexicon,
-    compute_scalar_metrics,
-    compute_scalar_window,
-    generate_scalar_lexicon,
-)
-from toxicity import compute_toxicity_window
-from perplexity import compute_perplexity_window
+try:
+    from .scalar_claims import (
+        scalar_lexicon,
+        compute_scalar_metrics,
+        compute_scalar_window,
+        generate_scalar_lexicon,
+    )
+    from .toxicity import compute_toxicity_window
+    from .perplexity import compute_perplexity_window
+except ImportError:
+    from scalar_claims import (  # type: ignore
+        scalar_lexicon,
+        compute_scalar_metrics,
+        compute_scalar_window,
+        generate_scalar_lexicon,
+    )
+    from toxicity import compute_toxicity_window  # type: ignore
+    from perplexity import compute_perplexity_window  # type: ignore
 
 try:
     from ..utils.graph_utils import compute_eigensign, find_largest_connected_component, compute_frustration_index
@@ -399,6 +409,13 @@ def parse_arguments() -> argparse.Namespace:
                         help='Verbosity constraint for OpenAI Responses text output (latest-model guidance)')
     parser.add_argument('--toxicity_extreme_threshold', type=float, default=0.9,
                         help='Toxicity score threshold defining extreme posts (default: 0.9)')
+    parser.add_argument('--toxicity_batch_size', type=int, default=32,
+                        help='Batch size for HuggingFace toxicity scoring (default: 32)')
+    parser.add_argument('--toxicity_progress', dest='toxicity_progress', action='store_true',
+                        help='Show tqdm progress while scoring toxicity (default: on)')
+    parser.add_argument('--no-toxicity_progress', dest='toxicity_progress', action='store_false',
+                        help='Disable the toxicity scoring progress bar')
+    parser.set_defaults(toxicity_progress=True)
     parser.add_argument('--perplexity_extreme_percentile', type=float, default=90.0,
                         help='Percentile threshold for defining extreme perplexity within a window (default: 90)')
     parser.add_argument('--perplexity_raw_dir', type=str, default=None,
@@ -521,6 +538,30 @@ def compute_polarization_eigensign(edge_index: torch.Tensor, edge_attr: torch.Te
         return 0.0
 
 
+def compute_polarization_eigensign_normalized(edge_index: torch.Tensor, edge_attr: torch.Tensor, num_nodes: int) -> float:
+    """Volume-normalize the eigensign score so months with more activity are comparable."""
+    if (
+        edge_index is None
+        or edge_attr is None
+        or num_nodes <= 1
+        or edge_index.numel() == 0
+        or edge_attr.numel() == 0
+    ):
+        return 0.0
+
+    total_abs_weight = torch.abs(edge_attr).sum().item()
+    if total_abs_weight <= 0.0:
+        return 0.0
+
+    scaled_attr = edge_attr.clone().to(torch.float32) / total_abs_weight
+    normalized_value = compute_polarization_eigensign(edge_index, scaled_attr, num_nodes)
+    normalized_value = float(normalized_value)
+    print(
+        f"[EigenSign] normalized score: {normalized_value:.6f} (total_abs_weight={total_abs_weight:.2f})"
+    )
+    return normalized_value
+
+
 def compute_polarization_frustration(edge_index: torch.Tensor, edge_attr: torch.Tensor, num_nodes: int) -> float:
     if (
         edge_index is None
@@ -554,12 +595,12 @@ def compute_polarization(
     metric: str,
 ) -> float:
     if metric == 'eigensign':
-        return compute_polarization_eigensign(edge_index, edge_attr, num_nodes)
+        return compute_polarization_eigensign_normalized(edge_index, edge_attr, num_nodes)
     if metric == 'frustration':
         return compute_polarization_frustration(edge_index, edge_attr, num_nodes)
     if metric == 'frustration_flipped':
         raw = compute_polarization_frustration(edge_index, edge_attr, num_nodes)
-        return float(np.clip(1.0 - raw, 0.0, 1.0))
+        return float(np.clip(1.0 - 2.0 * raw, 0.0, 1.0))
     raise ValueError(f"Unsupported polarization metric: {metric}")
 
 
@@ -1018,6 +1059,8 @@ def analyze_toxicity(
     output_dir: str,
     extreme_threshold: float = 0.9,
     polarization_metric: str = 'frustration',
+    toxicity_batch_size: int = 32,
+    toxicity_progress: bool = True,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     print("\n" + "=" * 60)
     print("TOXICITY ANALYSIS")
@@ -1029,7 +1072,12 @@ def analyze_toxicity(
 
     for idx, window in enumerate(tqdm(windows, desc="Processing windows")):
         texts = list(set(window.get('train_text', [])))
-        summary = compute_toxicity_window(texts, extreme_threshold=extreme_threshold)
+        summary = compute_toxicity_window(
+            texts,
+            extreme_threshold=extreme_threshold,
+            batch_size=toxicity_batch_size,
+            show_progress=toxicity_progress,
+        )
 
         edge_index = window.get('train_edges')
         edge_attr = window.get('train_labels')
@@ -1671,6 +1719,8 @@ def main():
             toxicity_dir,
             extreme_threshold=args.toxicity_extreme_threshold,
             polarization_metric=args.polarization_metric,
+            toxicity_batch_size=args.toxicity_batch_size,
+            toxicity_progress=args.toxicity_progress,
         )
         toxicity_results_frames.append(df_toxicity)
         toxicity_correlation_frames.append(corr_toxicity)

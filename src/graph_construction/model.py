@@ -1,1 +1,0 @@
-# This file is empty as RGCN-related code has been removed since it's not part of the main project

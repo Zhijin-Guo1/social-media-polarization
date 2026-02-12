@@ -15,6 +15,11 @@ except ImportError:  # pragma: no cover - module import tested in runtime enviro
     pipeline = None  # type: ignore
     torch = None  # type: ignore
 
+try:  # tqdm is only required when showing progress
+    from tqdm.auto import tqdm
+except ImportError:  # pragma: no cover - fallback when tqdm is unavailable
+    tqdm = None
+
 
 TOXIC_MODEL_NAME = "unitary/toxic-bert"
 MAX_SEQUENCE_LENGTH = 512
@@ -56,10 +61,16 @@ def _prepare_texts(texts: Sequence[str]) -> List[str]:
     return prepared
 
 
-def score_texts(texts: Sequence[str]) -> np.ndarray:
+def score_texts(
+    texts: Sequence[str],
+    batch_size: int = 32,
+    show_progress: bool = False,
+) -> np.ndarray:
     """Return per-text toxicity confidence scores.
 
     Empty or whitespace-only entries yield NaN. Non-toxic labels map to 0.0.
+    When ``show_progress`` is true (and ``tqdm`` is available) the scoring loop
+    displays a progress bar—useful when running the experiment on CPU.
     """
 
     scores = np.full(len(texts), np.nan, dtype=np.float32)
@@ -82,7 +93,22 @@ def score_texts(texts: Sequence[str]) -> np.ndarray:
     if not valid_texts:
         return scores
 
-    results = classifier(valid_texts, truncation=True, max_length=MAX_SEQUENCE_LENGTH)
+    safe_batch_size = max(1, int(batch_size)) if batch_size else len(valid_texts)
+    iterator = range(0, len(valid_texts), safe_batch_size)
+    use_progress = bool(show_progress and tqdm is not None and len(valid_texts) > 0)
+    if use_progress:
+        iterator = tqdm(iterator, desc="Scoring toxicity", leave=False)
+
+    results: List[dict] = []
+    for start in iterator:
+        batch = valid_texts[start:start + safe_batch_size]
+        if not batch:
+            continue
+        batch_results = classifier(batch, truncation=True, max_length=MAX_SEQUENCE_LENGTH)
+        if isinstance(batch_results, list):
+            results.extend(batch_results)
+        else:  # pragma: no cover - defensive guard for unexpected pipeline output
+            results.extend([batch_results])
 
     for idx, res in zip(valid_indices, results):
         try:
@@ -142,8 +168,13 @@ def summarize_scores(scores: np.ndarray, extreme_threshold: float = 0.9) -> Toxi
     )
 
 
-def compute_toxicity_window(texts: Iterable[str], extreme_threshold: float = 0.9) -> ToxicitySummary:
+def compute_toxicity_window(
+    texts: Iterable[str],
+    extreme_threshold: float = 0.9,
+    batch_size: int = 32,
+    show_progress: bool = False,
+) -> ToxicitySummary:
     """Convenience wrapper: score texts and summarise the window."""
     texts = list(texts)
-    scores = score_texts(texts)
+    scores = score_texts(texts, batch_size=batch_size, show_progress=show_progress)
     return summarize_scores(scores, extreme_threshold=extreme_threshold)

@@ -136,7 +136,7 @@ def generate_continuous_weights_standalone(
 
 def main_test():
     # --- Configuration ---
-    adapter_path = "output/lora"  # USER: Verify this path is correct
+    adapter_path = os.getenv("LLAMA_LORA_PATH", os.path.join("models", "pretrained_adapters", "lora"))
 
     # Load base model name from adapter_config.json
     adapter_config_file = os.path.join(adapter_path, "adapter_config.json")

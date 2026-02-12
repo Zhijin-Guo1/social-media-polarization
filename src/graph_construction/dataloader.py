@@ -47,9 +47,9 @@ class BrexitTemporalDataLoader:
             llama_verbalizer_map: Dict[str, str],  # e.g., {"0": "deny", "1": "neutral", "2": "agree"}
             llama_device: Optional[str] = None,
             text_features_path: Optional[str] = None,
-            train_window: int = 3,
-            val_window: int = 2,
-            test_window: int = 2,
+            train_window: int = 1,
+            val_window: int = 0,
+            test_window: int = 0,
             use_features: bool = True,
             embed_dim: int = 32,
             random_state: int = 2,

@@ -212,7 +212,7 @@ class ContinuousSignedNetworkGenerator:
             Tuple of (edge_index, continuous_weights, communities, discrete_weights)
         """
         # Import here to avoid circular dependency
-        from polarization_metrics.sbm_comparison import generate_ssbm
+        from .sbm_comparison import generate_ssbm
 
         # Generate discrete SSBM
         edge_index, discrete_weights, communities = generate_ssbm(
@@ -256,7 +256,7 @@ class ContinuousSignedNetworkGenerator:
             Tuple of (edge_index, continuous_weights, communities, discrete_weights)
         """
         # Import here to avoid circular dependency
-        from polarization_metrics.signed_ba_grid import generate_signed_ba
+        from .signed_ba_grid import generate_signed_ba
 
         # Generate BA with continuous weights (already continuous!)
         edge_index, continuous_weights, communities = generate_signed_ba(
